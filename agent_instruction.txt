@@ -1,0 +1,26 @@
+我要做一个 Python 项目，请作为我的高级开发助理，协助我一步步完成。
+
+## 项目目标
+基于 AgentScope 框架实现一个 AI 编程助手 Agent，功能包括：
+1. 根据用户自然语言描述生成 Python 代码
+2. 对已有代码进行逐行解释
+3. 分析错误信息并给出修复建议
+4. （可选）在沙箱环境中执行生成的代码并返回输出
+
+## 技术要求
+- 框架：AgentScope（优先）或 LangChain / AutoGen 作为备选
+- LLM：使用 OpenAI API / DeepSeek API / 通义千问（我会提供 API Key，你只需写调用代码）
+- 后端：FastAPI 提供 /chat 接口
+- 前端演示：Streamlit 简易界面
+- 代码风格：类型注解、异步支持、模块化设计
+
+## 请一次性给出所有代码文件
+请输出以下文件的内容（每个文件用标题标明路径）：
+- requirements.txt
+- .env.example
+- simple_agent.py （包含 tool 注册和基础 Agent）
+- main.py （FastAPI 服务）
+- app.py （Streamlit 前端）
+- 如有可选沙箱执行，额外提供 safe_executor.py
+
+并在最后提供运行说明（启动顺序和命令）。
