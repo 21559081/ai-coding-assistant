@@ -14,7 +14,7 @@ import os
 from typing import Any, AsyncGenerator, Optional
 
 from agentscope.agent import Agent
-from agentscope.tool import FunctionTool, Toolkit
+from agentscope.tool import FunctionTool, Toolkit, ToolResponse
 
 from safe_executor import execute_python_code
 
@@ -69,7 +69,7 @@ You have access to the `execute_python` tool which runs Python code in a sandbox
 # Tool: execute_python (sandboxed)
 # ---------------------------------------------------------------------------
 
-def _execute_python_tool(code: str, timeout: int = 30) -> str:
+async def _execute_python_tool(code: str, timeout: int = 30) -> ToolResponse:
     """
     Execute Python code in a sandboxed subprocess and return the output.
 
@@ -78,19 +78,17 @@ def _execute_python_tool(code: str, timeout: int = 30) -> str:
         timeout: Maximum execution time in seconds (default 30).
 
     Returns:
-        A formatted string with execution results.
+        A ToolResponse containing the execution result.
     """
-    import asyncio
-
-    result = asyncio.run(execute_python_code(code=code, timeout=timeout))
-    return str(result)
+    result = await execute_python_code(code=code, timeout=timeout)
+    return ToolResponse(content=str(result))
 
 
 # ---------------------------------------------------------------------------
 # Tool: analyze_code (static analysis helper)
 # ---------------------------------------------------------------------------
 
-def _analyze_code_tool(code: str) -> str:
+def _analyze_code_tool(code: str) -> ToolResponse:
     """
     Perform basic static analysis on Python code and return issues found.
 
@@ -98,7 +96,7 @@ def _analyze_code_tool(code: str) -> str:
         code: Python source code to analyze.
 
     Returns:
-        A report of potential issues found.
+        A ToolResponse containing a report of potential issues found.
     """
     import ast
     import re
@@ -108,7 +106,7 @@ def _analyze_code_tool(code: str) -> str:
     try:
         tree = ast.parse(code, mode="exec")
     except SyntaxError as exc:
-        return f"❌ **Syntax Error**: {exc}"
+        return ToolResponse(content=f"❌ **Syntax Error**: {exc}")
 
     # Single-pass AST walk
     for node in ast.walk(tree):
@@ -138,9 +136,11 @@ def _analyze_code_tool(code: str) -> str:
                         )
 
     if not issues:
-        return "✅ **Static analysis**: No obvious issues found."
+        report = "✅ **Static analysis**: No obvious issues found."
+    else:
+        report = "### Static Analysis Results\n" + "\n".join(issues)
 
-    return "### Static Analysis Results\n" + "\n".join(issues)
+    return ToolResponse(content=report)
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +191,7 @@ class CodingAssistantAgent:
                 model=model or "gpt-4o",
             )
             if base_url:
-                kwargs["base_url"] = base_url
+                kwargs["client_kwargs"] = {"base_url": base_url}
             return OpenAIChatModel(**kwargs)
 
         elif provider == "deepseek":
@@ -232,7 +232,7 @@ class CodingAssistantAgent:
                 "Returns stdout, stderr, and execution time. "
                 "The sandbox blocks imports, network access, and dangerous builtins."
             ),
-            function=_execute_python_tool,
+            func=_execute_python_tool,
         )
 
         analyze_tool = FunctionTool(
@@ -241,7 +241,7 @@ class CodingAssistantAgent:
                 "Perform static analysis on Python source code. "
                 "Checks for complexity issues, bare excepts, and TODO/FIXME markers."
             ),
-            function=_analyze_code_tool,
+            func=_analyze_code_tool,
         )
 
         return Toolkit(tools=[execute_tool, analyze_tool])
@@ -275,7 +275,7 @@ class CodingAssistantAgent:
         """
         from agentscope.message import UserMsg, TextBlock
 
-        msg = UserMsg(content=[TextBlock(text=message)])
+        msg = UserMsg(name="user", content=[TextBlock(text=message)])
         result = await self._agent.reply(msg)
 
         # Extract text content from the AssistantMsg
@@ -301,12 +301,12 @@ class CodingAssistantAgent:
             Text chunks of the assistant response as they arrive.
         """
         from agentscope.message import UserMsg, TextBlock
-        from agentscope.event import TextEvent
+        from agentscope.event import TextBlockDeltaEvent
 
-        msg = UserMsg(content=[TextBlock(text=message)])
+        msg = UserMsg(name="user", content=[TextBlock(text=message)])
         async for event in self._agent.reply_stream(msg):
-            if isinstance(event, TextEvent):
-                yield event.text
+            if isinstance(event, TextBlockDeltaEvent):
+                yield event.delta
 
     @property
     def agent(self) -> Agent:
