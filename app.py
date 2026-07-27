@@ -120,8 +120,6 @@ with st.sidebar:
     status_placeholder = st.empty()
 
     try:
-        import httpx
-
         resp = httpx.get(f"{API_BASE}/health", timeout=5)
         if resp.status_code == 200:
             status_placeholder.success(f"✅ Connected ({API_BASE})")
